@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Zombie Attack Ultra Mega Power</title>
+<style>
+body{margin:0;overflow:hidden;background:#000;font-family:Arial}
+#ui{position:fixed;top:10px;left:10px;color:#0f0}
+#crosshair{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:white;font-size:24px}
+</style>
+</head>
+<body>
+<div id="ui">Vida: <span id="hp">100</span> | Ondas: <span id="wave">1</span></div>
+<div id="crosshair">+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.min.js"></script>
+<script>
+let scene=new THREE.Scene();
+scene.fog=new THREE.Fog(0x000000,10,120);
+let camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,1000);
+let renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// luz
+let light=new THREE.DirectionalLight(0xffffff,1);
+light.position.set(10,20,10);
+scene.add(light);
+scene.add(new THREE.AmbientLight(0x404040));
+
+// chão
+let floorGeo=new THREE.PlaneGeometry(500,500);
+let floorMat=new THREE.MeshStandardMaterial({color:0x111111});
+let floor=new THREE.Mesh(floorGeo,floorMat);
+floor.rotation.x=-Math.PI/2;
+scene.add(floor);
+
+camera.position.y=1.7;
+
+// controles FPS
+let velocity={x:0,z:0};
+let speed=0.12;
+let keys={};
+
+addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
+addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
+
+// mouse look
+let yaw=0,pitch=0;
+document.body.onclick=()=>document.body.requestPointerLock();
+document.addEventListener("mousemove",e=>{
+if(document.pointerLockElement===document.body){
+yaw-=e.movementX*0.002;
+pitch-=e.movementY*0.002;
+pitch=Math.max(-1.5,Math.min(1.5,pitch));
+camera.rotation.set(pitch,yaw,0);
+}
+});
+
+// arma
+let bullets=[];
+function shoot(){
+let geo=new THREE.SphereGeometry(0.05);
+let mat=new THREE.MeshBasicMaterial({color:0xffff00});
+let b=new THREE.Mesh(geo,mat);
+b.position.copy(camera.position);
+let dir=new THREE.Vector3();
+camera.getWorldDirection(dir);
+b.userData.vel=dir.multiplyScalar(1.5);
+scene.add(b);
+bullets.push(b);
+}
+addEventListener("mousedown",shoot);
+
+// zumbis
+let zombies=[];
+let wave=1;
+let hp=100;
+
+function spawnZombie(){
+let geo=new THREE.BoxGeometry(1,2,1);
+let mat=new THREE.MeshStandardMaterial({color:0x228822});
+let z=new THREE.Mesh(geo,mat);
+z.position.set((Math.random()-0.5)*80,1,(Math.random()-0.5)*80);
+z.userData.hp=3+wave;
+scene.add(z);
+zombies.push(z);
+}
+
+function spawnWave(){
+for(let i=0;i<wave*4;i++)spawnZombie();
+document.getElementById("wave").textContent=wave;
+}
+spawnWave();
+
+function updatePlayer(){
+velocity.x=0;velocity.z=0;
+if(keys['w'])velocity.z=-speed;
+if(keys['s'])velocity.z=speed;
+if(keys['a'])velocity.x=-speed;
+if(keys['d'])velocity.x=speed;
+let forward=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+let right=new THREE.Vector3(forward.z,0,-forward.x);
+camera.position.add(forward.multiplyScalar(velocity.z));
+camera.position.add(right.multiplyScalar(velocity.x));
+}
+
+function updateBullets(){
+bullets.forEach((b,i)=>{
+b.position.add(b.userData.vel);
+if(b.position.length()>200){scene.remove(b);bullets.splice(i,1);}
+});
+}
+
+function updateZombies(){
+zombies.forEach((z,zi)=>{
+let dir=camera.position.clone().sub(z.position).normalize();
+z.position.add(dir.multiplyScalar(0.03+wave*0.002));
+z.lookAt(camera.position.x,1,camera.position.z);
+if(z.position.distanceTo(camera.position)<1.2){
+hp-=0.2;document.getElementById("hp").textContent=Math.floor(hp);
+if(hp<=0){alert("VOCÊ MORREU");location.reload();}
+}
+
+bullets.forEach((b,bi)=>{
+if(b.position.distanceTo(z.position)<0.8){
+z.userData.hp--;
+scene.remove(b);bullets.splice(bi,1);
+if(z.userData.hp<=0){scene.remove(z);zombies.splice(zi,1);} }
+});
+});
+
+if(zombies.length===0){wave++;spawnWave();}
+}
+
+function animate(){
+requestAnimationFrame(animate);
+updatePlayer();
+updateBullets();
+updateZombies();
+renderer.render(scene,camera);
+}
+animate();
+
+addEventListener('resize',()=>{
+camera.aspect=innerWidth/innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
